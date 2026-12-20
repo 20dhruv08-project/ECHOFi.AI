@@ -12,9 +12,7 @@ Supported: ChatGPT, Claude, Gemini, Perplexity, Grok, DeepSeek, Copilot, Le Chat
 3. Click **Load unpacked** and pick the extracted `echofi-ai` folder.
 4. Log in to the assistants you use, click the ECHOFI icon, press **Sync all chats**. `Alt+Shift+E` opens the vault.
 
-One-click vault for your AI chats. Everything stays in your browser.
 
-Supported: ChatGPT, Claude, Gemini, Perplexity, Grok, DeepSeek, Copilot, Le Chat, Poe, Meta AI, Kimi, Qwen.
 
 ## Install (2 minutes)
 1. Unzip this folder.
