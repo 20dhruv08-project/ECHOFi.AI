@@ -1,0 +1,88 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>ECHOFi.AI vault</title>
+  <link rel="stylesheet" href="ui.css">
+  <link rel="stylesheet" href="vault.css">
+</head>
+<body>
+<div class="app">
+  <aside class="rail">
+    <div class="brand">
+      <svg class="logo" viewBox="0 0 32 32" aria-hidden="true">
+        <circle cx="16" cy="16" r="3.2" fill="currentColor"/>
+        <circle cx="16" cy="16" r="8" fill="none" stroke="currentColor" stroke-width="2" opacity=".7"/>
+        <circle cx="16" cy="16" r="13" fill="none" stroke="currentColor" stroke-width="2" opacity=".4"/>
+      </svg>
+      <span class="wordmark">ECHOFi<span>.AI</span></span>
+    </div>
+
+    <button id="syncBtn" class="btn primary">Sync all chats</button>
+    <ul id="syncRows" class="sync-rows"></ul>
+
+    <nav class="filters" id="filters" aria-label="Filter by assistant"></nav>
+    <button class="btn add-as" id="addAssistants">Add or remove assistants</button>
+
+    <div class="rail-foot">
+      <label class="check"><input type="checkbox" id="setAuto"> Save chats as I use them</label>
+      <label class="check"><input type="checkbox" id="setSync"> Re-sync every 6 hours</label>
+      <div class="rail-btns">
+        <button class="btn" id="exportBtn">Export backup</button>
+        <button class="btn" id="importBtn" title="Load an ECHOFi backup, or conversations.json from a ChatGPT or Claude data export">Import</button>
+        <button class="btn danger" id="wipeBtn">Delete all</button>
+      </div>
+      <input type="file" id="importFile" accept="application/json,.json" hidden>
+      <p class="privacy">Everything stays in this browser. ECHOFi never sends your chats anywhere.</p>
+    </div>
+  </aside>
+
+  <main class="main">
+    <header class="top">
+      <form id="finder" class="finder" autocomplete="off">
+        <span class="sonar" aria-hidden="true"><i></i><i></i><i></i></span>
+        <input id="q" type="search" placeholder="Describe the chat you are looking for" aria-label="Search your chats">
+        <kbd>/</kbd>
+      </form>
+      <div id="chips" class="chips" aria-live="polite"></div>
+      <p class="tryline" id="tryline">Try: <a data-ex="claude visa last month">claude visa last month</a>, <a data-ex="python script 2 weeks ago">python script 2 weeks ago</a>, <a data-ex="starred gemini">starred gemini</a></p>
+    </header>
+
+    <nav class="tabs" id="tabs">
+      <button data-t="chats" class="on">Chats</button>
+      <button data-t="code">Code <b id="n-code"></b></button>
+      <button data-t="links">Links <b id="n-links"></b></button>
+    </nav>
+
+    <section id="view" class="view" aria-live="polite"></section>
+  </main>
+
+  <aside id="reader" class="reader" hidden aria-label="Chat reader">
+    <div class="reader-head">
+      <div class="reader-title">
+        <h2 id="rTitle"></h2>
+        <div id="rMeta" class="meta"></div>
+      </div>
+      <div class="reader-actions">
+        <a id="rOpen" class="btn" target="_blank" rel="noopener noreferrer">Open original</a>
+        <button id="rMenu" class="btn" aria-haspopup="true">More</button>
+        <button id="rClose" class="btn" aria-label="Close reader">Close</button>
+      </div>
+    </div>
+    <div id="rBody" class="reader-body"></div>
+  </aside>
+</div>
+<dialog id="assistants" class="assistants" aria-labelledby="asTitle">
+  <div class="as-head">
+    <div><h2 id="asTitle">Your assistants</h2><p>Switch on the ones you use. Visit any supported assistant while ECHOFi is installed and it switches on by itself.</p></div>
+    <button class="btn" id="asClose" aria-label="Close">Done</button>
+  </div>
+  <div id="asGrid" class="as-grid"></div>
+  <p class="as-foot">Assistants that read your history directly save full text. The rest are read from the open page, so ECHOFi saves a chat in full when you open it or when you press <em>Save chats in full</em>.</p>
+</dialog>
+<div id="pop" class="pop" hidden></div>
+<div id="toast" class="toast" role="status" hidden></div>
+<script type="module" src="vault.js"></script>
+</body>
+</html>

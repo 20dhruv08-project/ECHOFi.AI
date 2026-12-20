@@ -1,0 +1,38 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>ECHOFi.AI</title>
+  <link rel="stylesheet" href="ui.css">
+  <link rel="stylesheet" href="popup.css">
+</head>
+<body>
+  <header class="head">
+    <svg class="logo" viewBox="0 0 32 32" aria-hidden="true">
+      <circle cx="16" cy="16" r="3.2" fill="currentColor"/>
+      <circle cx="16" cy="16" r="8" fill="none" stroke="currentColor" stroke-width="2" opacity=".7"/>
+      <circle cx="16" cy="16" r="13" fill="none" stroke="currentColor" stroke-width="2" opacity=".4"/>
+    </svg>
+    <div>
+      <div class="name">ECHOFi<span>.AI</span></div>
+      <div class="sub" id="total">Every AI chat you have had, in one place</div>
+    </div>
+  </header>
+
+  <form id="find" class="find">
+    <input id="q" type="search" placeholder="Describe a chat, e.g. claude visa last month" autocomplete="off" aria-label="Search your chats">
+  </form>
+
+  <button id="sync" class="btn primary big">Sync all chats</button>
+
+  <ul id="rows" class="rows"></ul>
+  <button class="add" id="addMore">+ Add more assistants</button>
+
+  <footer class="foot">
+    <label class="toggle"><input type="checkbox" id="auto"> Save chats as I use them</label>
+    <button id="open" class="btn">Open vault</button>
+  </footer>
+  <script type="module" src="popup.js"></script>
+</body>
+</html>

@@ -1,0 +1,57 @@
+/* Shared design tokens. Abyss navy for the rail, paper and ink for reading, ultramarine for actions,
+   lagoon for "saved", yellow only for search hits. Each assistant brings its own colour via --pc. */
+:root {
+  --paper: #f1f4fa;
+  --panel: #ffffff;
+  --ink: #101431;
+  --ink-2: #474e72;
+  --ink-3: #7d85a8;
+  --line: #dce1ee;
+  --blue: #3b35e8;
+  --blue-ink: #ffffff;
+  --lagoon: #0fa594;
+  --hit: #ffd84d;
+  --hit-ink: #231c00;
+  --danger: #c93a3a;
+  --abyss: #0a0e2b;
+  --serif: "Iowan Old Style", "Palatino Linotype", Palatino, "Book Antiqua", Georgia, serif;
+  --sans: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  --mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  color-scheme: light dark;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --paper: #0b0e22;
+    --panel: #131838;
+    --ink: #e9ebf8;
+    --ink-2: #aab0d0;
+    --ink-3: #737aa0;
+    --line: #252b52;
+    --blue: #7a74ff;
+    --blue-ink: #0c0f1f;
+    --lagoon: #35d1bd;
+    --hit: #ffd84d;
+    --danger: #ff7b7b;
+    --abyss: #070a1f;
+  }
+}
+* { box-sizing: border-box; }
+html, body { margin: 0; }
+body { background: var(--paper); color: var(--ink); font: 14px/1.5 var(--sans); -webkit-font-smoothing: antialiased; }
+button, input { font: inherit; color: inherit; }
+button { cursor: pointer; }
+:focus-visible { outline: 2px solid var(--blue); outline-offset: 2px; }
+mark { background: var(--hit); color: var(--hit-ink); border-radius: 2px; padding: 0 1px; }
+
+/* An assistant's monogram: two letters in its own colour. Not a logo, just a label that is easy to scan. */
+.mono { --pc: var(--ink-3); display: inline-grid; place-items: center; flex: none; width: 22px; height: 22px; border-radius: 7px; font: 700 10.5px/1 var(--sans); letter-spacing: .01em; color: var(--pc); background: color-mix(in srgb, var(--pc) 15%, transparent); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--pc) 35%, transparent); }
+.mono.sm { width: 18px; height: 18px; border-radius: 6px; font-size: 9px; }
+.mono.lg { width: 34px; height: 34px; border-radius: 10px; font-size: 13px; }
+.dot { --pc: var(--ink-3); width: 9px; height: 9px; border-radius: 50%; display: inline-block; flex: none; background: var(--pc); }
+
+.btn { border: 1px solid var(--line); background: var(--panel); border-radius: 9px; padding: 6px 12px; font-weight: 550; transition: border-color .12s, background .12s; }
+.btn:hover { border-color: var(--ink-3); }
+.btn.primary { background: var(--blue); border-color: var(--blue); color: var(--blue-ink); }
+.btn.primary:hover { filter: brightness(1.08); }
+.btn[disabled] { opacity: .55; cursor: default; }
+@media (prefers-reduced-motion: reduce) { * { animation: none !important; transition: none !important; } }
