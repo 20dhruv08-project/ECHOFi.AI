@@ -4,6 +4,18 @@ One-click vault for your AI chats. Everything stays in your browser.
 
 Supported: ChatGPT, Claude, Gemini, Perplexity, Grok, DeepSeek, Copilot, Le Chat, Poe, Meta AI, Kimi, Qwen.
 
+**[Download `echofi-ai.zip` (Latest Release)](https://github.com/20dhruv08-project/echo.ai/releases/latest)**
+
+## Install (2 minutes)
+1. Download `echofi-ai.zip` from the link above and extract it (**Extract All...**).
+2. Open `chrome://extensions`, switch on **Developer mode**.
+3. Click **Load unpacked** and pick the extracted `echofi-ai` folder.
+4. Log in to the assistants you use, click the ECHOFI icon, press **Sync all chats**. `Alt+Shift+E` opens the vault.
+
+One-click vault for your AI chats. Everything stays in your browser.
+
+Supported: ChatGPT, Claude, Gemini, Perplexity, Grok, DeepSeek, Copilot, Le Chat, Poe, Meta AI, Kimi, Qwen.
+
 ## Install (2 minutes)
 1. Unzip this folder.
 2. Open `chrome://extensions`, switch on **Developer mode**.
