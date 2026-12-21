@@ -210,3 +210,5 @@ a.btn { text-decoration: none; display: inline-block; }
 a.btn { color: inherit; }
 .sync-rows .calm { color: var(--ink-3); margin: -2px 0 0 2px; }
 .tryline[hidden], .tabs[hidden] { display: none; }
+
+.gone { color: var(--amber, #b7791f); font-weight: 560; }

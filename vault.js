@@ -225,6 +225,7 @@ function cardHTML(r, parsed, ranked, top) {
       <span class="badge">${mono(m.platform, 'sm')}${esc(PLATFORM_NAMES[m.platform] || m.platform)}</span>
       <span title="${esc(m.updatedAt ? new Date(m.updatedAt).toLocaleString() : '')}">${esc(dateText(m))}</span>
       ${m.msgCount ? `<span>${m.msgCount} messages</span>` : ''}
+      ${m.goneFromSite ? '<span class="gone" title="This chat was deleted or moved on the site. Your saved copy is safe here.">deleted on site \u00b7 saved here</span>' : ''}
     </div>
     <div class="acts">
       <button class="btn" data-act="read">Read</button>
