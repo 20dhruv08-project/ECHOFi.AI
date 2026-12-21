@@ -84,32 +84,46 @@
     };
   }
 
+  // Reads the whole chat list. The list is ordered by "last updated", so a chat updated while we page through
+  // jumps to the front and can push another one out of view; when the site's own total says we came up short,
+  // we read the list once more and merge. `complete` is only true when every chat the site reports was seen.
   async function listAll(h, onPage) {
     const items = [];
     const seen = new Set();
-    for (const archived of [false, true]) {
-      let offset = 0;
-      for (;;) {
-        let j;
-        try {
-          j = await C.fetchJson(`/backend-api/conversations?offset=${offset}&limit=100&order=updated&is_archived=${archived}`, { headers: h });
-        } catch (e) {
-          if (e.code === 'auth' || !archived) throw e;
-          break; // archived list is optional
+    const byState = { false: new Set(), true: new Set() };
+    let complete = false;
+    for (let pass = 0; pass < 2 && !complete; pass++) {
+      complete = true;
+      for (const archived of [false, true]) {
+        let offset = 0;
+        let total = Infinity;
+        for (;;) {
+          let j;
+          try {
+            j = await C.fetchJson(`/backend-api/conversations?offset=${offset}&limit=100&order=updated&is_archived=${archived}`, { headers: h });
+          } catch (e) {
+            if (e.code === 'auth' || !archived) throw e;
+            complete = false; // archived list is optional, but then we cannot claim to have seen everything
+            break;
+          }
+          const page = (j && j.items) || [];
+          if (j && typeof j.total === 'number') total = j.total;
+          for (const c of page) {
+            if (!c.id) continue;
+            byState[archived].add(c.id);
+            if (seen.has(c.id)) continue;
+            seen.add(c.id);
+            items.push({ meta: baseMeta(c.id, c.title, C.toMs(c.create_time), C.toMs(c.update_time)) });
+          }
+          offset += page.length;
+          onPage(items.length);
+          if (!page.length || offset >= total || offset > 30000) break;
+          await C.sleep(150);
         }
-        const page = (j && j.items) || [];
-        for (const c of page) {
-          if (!c.id || seen.has(c.id)) continue;
-          seen.add(c.id);
-          items.push({ meta: baseMeta(c.id, c.title, C.toMs(c.create_time), C.toMs(c.update_time)) });
-        }
-        offset += page.length;
-        onPage(items.length);
-        if (!page.length || offset >= ((j && j.total) || Infinity) || offset > 30000) break;
-        await C.sleep(150);
+        if (Number.isFinite(total) && byState[archived].size < total) complete = false;
       }
     }
-    return items;
+    return { items, complete };
   }
 
   async function fetchRecord(it) {
@@ -125,8 +139,8 @@
     try {
       C.report(P, { status: 'running', done: 0, total: 0, message: 'Connecting to ChatGPT...' });
       const h = await headers();
-      const items = await listAll(h, (n) => C.report(P, { status: 'running', message: `Finding chats... ${n}` }));
-      await C.syncFlow(P, items, fetchRecord);
+      const { items, complete } = await listAll(h, (n) => C.report(P, { status: 'running', message: `Finding chats... ${n}` }));
+      await C.syncFlow(P, items, fetchRecord, { complete });
     } catch (e) {
       if (e && e.code === 'auth') C.report(P, { status: 'needs-login', message: 'Log in to ChatGPT in this browser, then sync again.' });
       else C.report(P, { status: 'error', message: 'ChatGPT sync failed: ' + ((e && e.message) || e) });
@@ -143,13 +157,14 @@
     const conv = await C.fetchJson(`/backend-api/conversation/${m[1]}`, { headers: h });
     const messages = parseConversation(conv);
     if (!messages.length) return;
-    const sig = m[1] + ':' + messages.length + ':' + messages[messages.length - 1].t.length;
+    const sig = C.sigOf(m[1], messages);
     if (sig === lastSig) return;
     lastSig = sig;
     const meta = baseMeta(m[1], conv.title, C.toMs(conv.create_time), C.toMs(conv.update_time) || Date.now());
     await C.send({ type: 'ingest', records: [{ meta, messages }] });
   }
 
+  globalThis.__echofiChatgptParse = { parseConversation };
   C.listen({ sync: syncAll });
   C.watch(captureOpen);
 })();
