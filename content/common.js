@@ -24,7 +24,17 @@
     return Number.isNaN(t) ? 0 : t;
   }
 
-  async function fetchJson(url, opts = {}, tries = 3) {
+  // Waits longer after each failure, and obeys the site's own Retry-After when it sends one.
+  const backoff = (attempt, retryAfter) => {
+    const hint = Number(retryAfter);
+    if (hint > 0 && hint < 120) return Math.round(hint * 1000) + 250;
+    return Math.min(30000, 1500 * 2 ** attempt);
+  };
+
+  const httpError = (status, code) => Object.assign(new Error(code === 'auth' ? 'auth' : 'HTTP ' + status), { code, status });
+
+  // Errors carry .code: 'auth' (log in again), 'gone' (404/410: the chat no longer exists), 'http' (other).
+  async function fetchJson(url, opts = {}, tries = 4) {
     let last;
     for (let i = 0; i < tries; i++) {
       let r;
@@ -32,32 +42,39 @@
         r = await fetch(url, { credentials: 'include', ...opts });
       } catch (e) {
         last = e;
-        await sleep(1000 * (i + 1));
+        await sleep(backoff(i));
         continue;
       }
-      if (r.status === 401 || r.status === 403) {
-        const e = new Error('auth');
-        e.code = 'auth';
-        throw e;
-      }
+      if (r.status === 401 || r.status === 403) throw httpError(r.status, 'auth');
+      if (r.status === 404 || r.status === 410) throw httpError(r.status, 'gone');
       if (r.status === 429 || r.status >= 500) {
-        last = new Error('HTTP ' + r.status);
-        await sleep(2000 * (i + 1));
+        last = httpError(r.status, 'http');
+        await sleep(backoff(i, r.headers.get('retry-after')));
         continue;
       }
-      if (!r.ok) {
-        const e = new Error('HTTP ' + r.status);
-        e.code = 'http';
-        throw e;
+      if (!r.ok) throw httpError(r.status, 'http');
+      if (!(r.headers.get('content-type') || '').includes('json')) throw httpError(r.status, 'auth');
+      try {
+        return await r.json();
+      } catch (e) {
+        last = e; // body cut off mid-download: try again
+        await sleep(backoff(i));
       }
-      if (!(r.headers.get('content-type') || '').includes('json')) {
-        const e = new Error('auth');
-        e.code = 'auth';
-        throw e;
-      }
-      return r.json();
     }
     throw last || new Error('request failed');
+  }
+
+  // Same fingerprint idea as lib/sync.js, used to tell whether the open chat really changed.
+  function sigOf(id, messages) {
+    let h = 0x811c9dc5;
+    for (const m of messages) {
+      const t = m.r + ':' + m.t + '\u0001';
+      for (let i = 0; i < t.length; i++) {
+        h ^= t.charCodeAt(i);
+        h = Math.imul(h, 0x01000193) >>> 0;
+      }
+    }
+    return id + ':' + messages.length + ':' + h.toString(16);
   }
 
   async function pool(items, n, fn) {
@@ -84,45 +101,78 @@
   }
 
   // items: [{ meta, ...anything }]; fetchRecord(item) -> { meta, messages } | null
-  async function syncFlow(P, items, fetchRecord) {
+  // opts.complete: the listing is known to be the WHOLE chat list (lets us spot chats deleted on the site).
+  async function syncFlow(P, items, fetchRecord, { complete = true } = {}) {
     const known = ((await send({ type: 'known', platform: P })) || {}).known || {};
     for (let i = 0; i < items.length; i += 200) {
       await send({ type: 'ingest', records: items.slice(i, i + 200).map((it) => ({ meta: it.meta, messages: null })) });
     }
+    let gone = 0;
+    const rec = await send({ type: 'reconcile', platform: P, keys: items.map((it) => it.meta.key), complete });
+    if (rec && rec.gone) gone = rec.gone;
+
+    let added = 0;
     const todo = items.filter((it) => {
       const k = known[it.meta.key];
-      return !k || !k.h || (it.meta.updatedAt || 0) > (k.b || 0) + 1000;
+      if (!k) {
+        added++;
+        return true;
+      }
+      return !k.h || (it.meta.updatedAt || 0) > (k.b || 0) + 1000;
     });
+    const changed = todo.length - added;
     report(P, {
       status: 'running',
       done: 0,
       total: todo.length,
       message: todo.length ? `Saving ${todo.length} chats...` : 'Checking for changes...',
     });
+
     let done = 0;
-    let failed = 0;
+    let removed = 0;
     let authErr = null;
-    await pool(todo, 3, async (it) => {
+    let failedItems = [];
+    const attempt = async (it, isRetry) => {
       if (authErr) return;
       try {
-        const rec = await fetchRecord(it);
-        if (rec) await send({ type: 'ingest', records: [rec] });
+        const r = await fetchRecord(it);
+        if (r) await send({ type: 'ingest', records: [r] });
+        else if (!isRetry) failedItems.push(it);
       } catch (e) {
         if (e && e.code === 'auth') authErr = e;
-        else failed++;
+        else if (e && e.code === 'gone') removed++; // deleted between listing and reading
+        else failedItems.push(it);
       }
+    };
+    await pool(todo, 3, async (it) => {
+      await attempt(it, false);
       done++;
       if (done % 3 === 0 || done === todo.length) {
         await report(P, { status: 'running', done, total: todo.length, message: `Saving chats... ${done}/${todo.length}` });
       }
     });
     if (authErr) throw authErr;
-    await report(P, {
-      status: 'done',
-      done: todo.length,
-      total: todo.length,
-      message: failed ? `${items.length} chats found, ${failed} could not be read.` : `${items.length} chats in your vault.`,
-    });
+
+    // One more careful pass over anything that failed (rate limits and network blips usually clear by now).
+    if (failedItems.length) {
+      const retry = failedItems;
+      failedItems = [];
+      await report(P, { status: 'running', message: `Retrying ${retry.length} chats...` });
+      await sleep(4000);
+      for (const it of retry) {
+        await attempt(it, true);
+        await sleep(600);
+      }
+      if (authErr) throw authErr;
+    }
+
+    const parts = [];
+    if (added) parts.push(`${added} new`);
+    if (changed) parts.push(`${changed} updated`);
+    if (gone) parts.push(`${gone} deleted on the site (kept in your vault)`);
+    let message = `${items.length} chats checked` + (parts.length ? ': ' + parts.join(', ') + '.' : ', everything up to date.');
+    if (failedItems.length) message += ` ${failedItems.length} could not be read and will be retried next sync.`;
+    await report(P, { status: 'done', done: todo.length, total: todo.length, failed: failedItems.length, message });
   }
 
   // handlers: { sync(), deep() -> Promise<boolean> }
@@ -177,5 +227,5 @@
     schedule(3000);
   }
 
-  globalThis.EchoCommon = { sleep, send, toMs, fetchJson, pool, report, getSettings, syncFlow, listen, watch };
+  globalThis.EchoCommon = { sleep, send, toMs, fetchJson, pool, report, getSettings, syncFlow, listen, watch, sigOf };
 })();
