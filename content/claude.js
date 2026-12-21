@@ -28,9 +28,25 @@
     return '';
   }
 
+  // A chat with edited or retried messages is a tree. The transcript you see is one path through it: the one
+  // that ends at current_leaf_message_uuid. Reading every message would mix abandoned drafts into the chat.
+  function currentBranch(conv) {
+    const all = conv.chat_messages || [];
+    const leaf = conv.current_leaf_message_uuid;
+    if (!leaf || all.some((m) => !m.uuid)) return all;
+    const byId = new Map(all.map((m) => [m.uuid, m]));
+    const chain = [];
+    const seen = new Set();
+    for (let id = leaf; id && byId.has(id) && !seen.has(id); id = byId.get(id).parent_message_uuid) {
+      seen.add(id);
+      chain.push(byId.get(id));
+    }
+    return chain.length ? chain.reverse() : all;
+  }
+
   function parseConversation(conv) {
     const out = [];
-    for (const m of conv.chat_messages || []) {
+    for (const m of currentBranch(conv)) {
       let t = '';
       if (Array.isArray(m.content) && m.content.length) t = m.content.map(blockText).join('\n');
       if (!t.trim()) t = m.text || '';
@@ -59,19 +75,25 @@
   }
 
   // A chat belongs to one organization; remember which so later reads take one request.
+  // One organization refusing us (e.g. an API-only org) must not look like "logged out" unless all of them do.
   async function fetchConv(id) {
-    const tryOrgs = orgOfChat.has(id) ? [orgOfChat.get(id)] : await orgs();
+    const cached = orgOfChat.get(id);
+    const all = await orgs();
+    const order = cached ? [cached, ...all.filter((o) => o !== cached)] : all;
+    const codes = [];
     let last;
-    for (const org of tryOrgs) {
+    for (const org of order) {
       try {
         const conv = await C.fetchJson(convUrl(org, id));
         orgOfChat.set(id, org);
         return conv;
       } catch (e) {
-        if (e.code === 'auth') throw e;
+        codes.push(e.code);
         last = e;
       }
     }
+    if (codes.length && codes.every((c) => c === 'auth')) throw last;
+    if (codes.includes('gone') && codes.every((c) => c === 'gone' || c === 'auth')) throw Object.assign(new Error('gone'), { code: 'gone' });
     throw last || new Error('chat not found');
   }
 
@@ -94,12 +116,17 @@
       }
       const items = [];
       const seen = new Set();
+      let complete = true;
+      let ok = 0;
+      let authFail = null;
       for (const org of orgList) {
         let list;
         try {
           list = await C.fetchJson(`/api/organizations/${org}/chat_conversations`);
+          ok++;
         } catch (e) {
-          if (e.code === 'auth') throw e;
+          complete = false; // we could not see this organization's chats
+          if (e.code === 'auth') authFail = e;
           continue;
         }
         for (const c of Array.isArray(list) ? list : []) {
@@ -110,7 +137,8 @@
         }
         C.report(P, { status: 'running', message: `Finding chats... ${items.length}` });
       }
-      await C.syncFlow(P, items, fetchRecord);
+      if (!ok) throw authFail || new Error('could not list chats');
+      await C.syncFlow(P, items, fetchRecord, { complete });
     } catch (e) {
       if (e && e.code === 'auth') C.report(P, { status: 'needs-login', message: 'Log in to Claude in this browser, then sync again.' });
       else C.report(P, { status: 'error', message: 'Claude sync failed: ' + ((e && e.message) || e) });
@@ -125,12 +153,13 @@
     const conv = await fetchConv(m[1]);
     const messages = parseConversation(conv);
     if (!messages.length) return;
-    const sig = m[1] + ':' + messages.length + ':' + messages[messages.length - 1].t.length;
+    const sig = C.sigOf(m[1], messages);
     if (sig === lastSig) return;
     lastSig = sig;
     await C.send({ type: 'ingest', records: [{ meta: baseMeta(m[1], conv.name, conv.created_at, conv.updated_at || Date.now()), messages }] });
   }
 
+  globalThis.__echofiClaudeParse = { parseConversation, currentBranch };
   C.listen({ sync: syncAll });
   C.watch(captureOpen);
 })();

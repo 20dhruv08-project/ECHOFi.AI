@@ -175,7 +175,7 @@
       if (!id) return false;
       const messages = scrapeMessages(cfg);
       if (!messages.length) return false;
-      const sig = id + ':' + messages.length + ':' + messages[messages.length - 1].t.length;
+      const sig = C.sigOf(id, messages);
       if (!force && sig === lastSig) return false;
       lastSig = sig;
       const meta = { key: `${P}:${id}`, platform: P, id, title: openTitle(id, messages), url: location.origin + location.pathname };
