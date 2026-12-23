@@ -1,7 +1,6 @@
 // Coordinates syncing, stores chats sent by the site scripts, and opens the vault.
 import * as db from './lib/db.js';
 import { keywordsOf } from './lib/text.js';
-import { reconcileGone } from './lib/sync.js';
 
 import { PLATFORMS, DEFAULT_ENABLED, isPage } from './lib/platforms.js';
 
@@ -161,8 +160,7 @@ async function ingest(records) {
     let messages = r.messages || null;
     if (messages) {
       messages = messages.filter((m) => m && typeof m.t === 'string' && m.t.trim());
-      if (!messages.length) messages = null; // an empty read is a failed read: never let it replace a saved chat
-      else meta.keywords = keywordsOf(meta.title, messages.map((m) => m.t).join('\n'));
+      meta.keywords = keywordsOf(meta.title, messages.map((m) => m.t).join('\n'));
     }
     if (isPage(meta.platform) && !meta.updatedAt) {
       // These sites do not expose dates, so use when ECHOFi first saw the chat (and bump it when the chat grows).
@@ -182,7 +180,7 @@ async function ingest(records) {
     delete meta.order;
     prepared.push({ meta, messages });
   }
-  const res = await db.upsert(prepared, { authoritative: prepared.every((r) => !isPage(r.meta.platform)) });
+  const res = await db.upsert(prepared);
   ensureEnabled(prepared.map((r) => r.meta.platform));
   chrome.storage.local.set({ dbTick: Date.now() });
   return res;
@@ -194,16 +192,6 @@ async function knownFor(platform) {
     if (m.platform === platform) known[m.key] = { u: m.updatedAt || 0, b: m.bodyAt || 0, h: !!m.hasBody };
   }
   return known;
-}
-
-// After a COMPLETE chat listing, flag saved chats that no longer exist on the site (they stay in the vault).
-async function reconcile(platform, keys, complete) {
-  if (!SITES[platform] || !Array.isArray(keys)) return { gone: 0 };
-  const metas = (await db.allMeta()).filter((m) => m.platform === platform);
-  const changes = reconcileGone(metas, keys, { complete: !!complete });
-  await db.markGone(changes);
-  if (changes.length) chrome.storage.local.set({ dbTick: Date.now() });
-  return { gone: changes.filter((c) => c.gone).length };
 }
 
 async function openVault(q) {
@@ -226,9 +214,6 @@ chrome.runtime.onMessage.addListener((msg, sender, reply) => {
       return true;
     case 'ingest':
       run(ingest(msg.records));
-      return true;
-    case 'reconcile':
-      run(reconcile(msg.platform, msg.keys, msg.complete));
       return true;
     case 'known':
       run(knownFor(msg.platform).then((known) => ({ known })));
@@ -253,7 +238,7 @@ chrome.runtime.onMessage.addListener((msg, sender, reply) => {
 
 // ---- schedule ----
 function setupAlarms() {
-  chrome.alarms.create('auto-sync', { periodInMinutes: 120 });
+  chrome.alarms.create('auto-sync', { periodInMinutes: 360 });
   chrome.alarms.create('watchdog', { periodInMinutes: 1 });
 }
 chrome.runtime.onInstalled.addListener((d) => {
